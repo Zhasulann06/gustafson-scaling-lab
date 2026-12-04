@@ -69,8 +69,7 @@ def digest_state(state):
 
 
 def queue_trial(p, count, ranges, state):
-    pool, pids = open_pool(p)
-    try:
+    with open_pool(p) as (pool, pids):
         setup = time.perf_counter_ns()
         for _ in range(STEPS):
             chunks = pool.map(queued_step, [(state, a, b, count) for a, b in ranges],
@@ -79,10 +78,6 @@ def queue_trial(p, count, ranges, state):
         parallel = time.perf_counter_ns()
         digest = digest_state(state)
         workers = pool.map(synchronized_work, [(worker_usage, None)] * p, chunksize=1)
-        pool.close()
-    finally:
-        pool.terminate()
-        pool.join()
     return setup, parallel, time.perf_counter_ns(), pids, workers, digest
 
 
@@ -92,8 +87,7 @@ def shared_trial(p, count, ranges, state):
         try:
             with block.buf.cast("d") as data:
                 data[:width] = state
-                pool, pids = open_pool(p, setup_shared, (CTX.Barrier(p),))
-                try:
+                with open_pool(p, setup_shared, (CTX.Barrier(p),)) as (pool, pids):
                     setup = time.perf_counter_ns()
                     jobs = [(block.name, count, a, b) for a, b in ranges]
                     workers = pool.map(synchronized_work, [(shared_loop, job) for job in jobs],
@@ -102,10 +96,6 @@ def shared_trial(p, count, ranges, state):
                     offset = (STEPS % 2) * width
                     with data[offset:offset + width] as final_state:
                         digest = digest_state(final_state)
-                    pool.close()
-                finally:
-                    pool.terminate()
-                    pool.join()
         finally:
             block.unlink()
     return setup, parallel, time.perf_counter_ns(), pids, workers, digest

@@ -9,6 +9,7 @@ import os
 import platform
 import statistics
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 try:
@@ -98,18 +99,26 @@ def pool_initializer(ready, barrier, initializer, initargs):
     ready.put(os.getpid())
 
 
+@contextmanager
 def open_pool(p, initializer=None, initargs=()):
     barrier = CTX.Barrier(p)
-    with CTX.Queue() as ready:
+    ready = CTX.Queue()
+    try:
         pool = CTX.Pool(p, initializer=pool_initializer,
                         initargs=(ready, barrier, initializer, initargs))
         try:
             pids = [ready.get(timeout=90) for _ in range(p)]
+            yield pool, pids
         except BaseException:
             pool.terminate()
-            pool.join()
             raise
-    return pool, pids
+        else:
+            pool.close()
+        finally:
+            pool.join()
+    finally:
+        ready.close()
+        ready.join_thread()
 
 
 def synchronized_work(item):
@@ -123,17 +132,12 @@ def worker_usage(_=None):
 
 
 def run_pool(p, operation, jobs, reduce):
-    pool, pids = open_pool(p)
-    try:
+    with open_pool(p) as (pool, pids):
         setup = time.perf_counter_ns()
         results = pool.map(synchronized_work, ((operation, job) for job in jobs), chunksize=1)
         parallel = time.perf_counter_ns()
         payloads, workers = zip(*results)
         digest, extra = reduce(payloads)
-        pool.close()
-    finally:
-        pool.terminate()
-        pool.join()
     return setup, parallel, time.perf_counter_ns(), pids, workers, digest, extra
 
 
