@@ -179,14 +179,22 @@ def calibrate(run, probe, minimum, target, quadratic=False, interval=None):
 
 def suite(task, repeats, run, quick_size, full_size, modes=("default",), calibrate_mode=None):
     parser = argparse.ArgumentParser(description=f"Run Gustafson lab task {task}.")
-    parser.add_argument("--quick", action="store_true", help="short functional benchmark")
+    sizing = parser.add_mutually_exclusive_group()
+    sizing.add_argument("--quick", action="store_true", help="short functional benchmark")
+    sizing.add_argument("--calibrated-size", type=int, metavar="N",
+                        help="reuse a base size measured in a previous calibration")
     parser.add_argument("--output", type=Path, default=ROOT / "logs")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     path = args.output / f"task{task}.jsonl"
     temp = path.with_name(f".{path.name}.tmp")
     profile = "quick" if args.quick else "full"
-    size = quick_size if args.quick else full_size(lambda n: run(1, n, calibrate_mode or modes[0]))
+    size = args.calibrated_size
+    if size is not None and size < (8 if task == 4 else 1):
+        parser.error("calibrated size is too small")
+    if size is None:
+        size = quick_size if args.quick else full_size(
+            lambda n: run(1, n, calibrate_mode or modes[0]))
     with temp.open("w", encoding="utf-8") as out:
         for mode in modes:
             baseline = None
