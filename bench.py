@@ -191,14 +191,18 @@ def suite(task, repeats, run, quick_size, full_size, modes=("default",), calibra
         for mode in modes:
             baseline = None
             for p in WORKERS:
-                rows = [run(p, size, mode) for _ in range(repeats)]
+                rows = []
+                for trial in range(1, repeats + 1):
+                    print(f"Task {task} {mode} p={p} trial={trial} starting", flush=True)
+                    row = run(p, size, mode)
+                    rows.append(row)
+                    print(f"Task {task} {mode} p={p} trial={trial} "
+                          f"T={row['Tp_ns'] / NS:.3f}s", flush=True)
                 if p == 1:
                     baseline = statistics.median(row["Tp_ns"] for row in rows)
                 for trial, row in enumerate(rows, 1):
                     row.update(task=task, trial=trial, profile=profile, base_size=size,
                                Eweak=baseline / row["Tp_ns"], os=platform.system())
                     out.write(json.dumps(row, allow_nan=False) + "\n")
-                    print(f"Task {task} {mode} p={p} trial={trial} "
-                          f"T={row['Tp_ns'] / NS:.3f}s", flush=True)
                 out.flush()
     temp.replace(path)
