@@ -5,6 +5,7 @@ import random
 import struct
 import time
 from array import array
+from contextlib import closing
 from functools import partial
 from multiprocessing.shared_memory import SharedMemory
 
@@ -48,7 +49,7 @@ def queued_step(job):
 def shared_loop(job):
     name, count, first, last = job
     width = count * FIELDS
-    with SharedMemory(name=name) as block, block.buf.cast("d") as state:
+    with closing(SharedMemory(name=name)) as block, block.buf.cast("d") as state:
         for step in range(STEPS):
             read = (step % 2) * width
             write = width - read
@@ -83,7 +84,7 @@ def queue_trial(p, count, ranges, state):
 
 def shared_trial(p, count, ranges, state):
     width = count * FIELDS
-    with SharedMemory(create=True, size=2 * len(state) * state.itemsize) as block:
+    with closing(SharedMemory(create=True, size=2 * len(state) * state.itemsize)) as block:
         try:
             with block.buf.cast("d") as data:
                 data[:width] = state
